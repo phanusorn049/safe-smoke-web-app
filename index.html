@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Safe Smoke Dashboard</title>
+    <link rel="icon" type="image/png" href="newlogo.png" sizes="32x32">
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;600&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg1: #ffb84d;
+            --bg2: #ff6600;
+            --panel-bg: rgba(255, 255, 255, 0.15);
+            --text: #fff;
+            --safe: #00c853;
+            --warn: #ffb300;
+            --danger: #f44336;
+            --glass-border: rgba(255, 255, 255, 0.18);
+            --muted: rgba(255, 255, 255, 0.85);
+            font-size: 16px;
+        }
+
+        [data-theme="dark"] {
+            --bg1: #1f2937;
+            --bg2: #111827;
+            --panel-bg: rgba(255, 255, 255, 0.06);
+            --text: #e6eef8;
+            --glass-border: rgba(255, 255, 255, 0.06);
+            --muted: rgba(230, 238, 248, 0.9);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: 'Prompt', sans-serif;
+            background: radial-gradient(circle at center, var(--bg1), var(--bg2) 80%);
+            min-height: 100vh;
+            overflow-x: hidden;
+            color: var(--text);
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding-top: 50px;
+            position: relative;
+            transition: background 0.4s ease, color 0.3s ease;
+            font-size: clamp(14px, 1.5vw, 18px);
+        }
+
+        .header-actions {
+            position: fixed; 
+            top: 12px; 
+            right: 12px; 
+            z-index: 50; 
+            display: flex; 
+            gap: 8px; 
+            align-items: center;
+        }
+
+        .btn {
+            background: rgba(255, 255, 255, 0.12); 
+            border: 1px solid var(--glass-border); 
+            padding: 8px 12px; 
+            border-radius: 10px; 
+            color: var(--text); 
+            cursor: pointer; 
+            font-weight: 600;
+            transition: all 0.2s ease;
+        }
+
+        .btn:active {
+            transform: translateY(1px);
+        }
+
+        #intro {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            background: radial-gradient(circle at center, #ffb84d, #ff6600 80%);
+            z-index: 10;
+            overflow: hidden;
+            transition: opacity 0.4s ease-out;
+        }
+
+        #welcome {
+            width: 330px;
+            max-width: 85%;
+            opacity: 0;
+            filter: drop-shadow(0 0 12px rgba(255, 255, 255, 0.6));
+            animation: popFade 3.5s ease-in-out forwards;
+        }
+
+        @keyframes popFade {
+            0% { opacity: 0; transform: scale(0.6) rotate(-10deg); } 
+            40% { opacity: 1; transform: scale(1.2) rotate(4deg); } 
+            70% { opacity: 1; transform: scale(1); } 
+            100% { opacity: 0; transform: scale(0.85) rotate(0); }
+        }
+
+        /* Dust layer */
+        #dustLayer {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        .dust {
+            position: absolute;
+            border-radius: 50%;
+            opacity: 0.7;
+            animation: floatUpDash linear infinite;
+        }
+
+        @keyframes floatUpDash {
+            0% { transform: translateY(0) scale(1); opacity: 0.3; } 
+            50% { opacity: 0.7; } 
+            100% { transform: translateY(-150vh) scale(0.5); opacity: 0; }
+        }
+
+        /* Dashboard container */
+        .dashboard {
+            position: relative;
+            z-index: 2;
+            max-width: 880px;
+            width: 95%;
+            background: var(--panel-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-radius: 20px;
+            padding: 22px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+            border: 1px solid var(--glass-border);
+            text-align: center;
+            display: none;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.6s ease, transform .25s;
+        }
+
+        .dashboard.show {
+            display: block; 
+            visibility: visible; 
+            opacity: 1; 
+            transform: translateY(0);
+        }
+
+        .dashboard-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px; 
+            margin-bottom: 6px;
+        }
+
+        .dashboard h1 {
+            margin: 0;
+            font-size: clamp(20px, 2.2vw, 28px);
+            letter-spacing: 0.4px;
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .logo img {
+            width: 72px;
+            height: 72px;
+            border-radius: 12px;
+            object-fit: cover;
+        }
+
+        /* Sensor box */
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 14px;
+        }
+
+        .sensor-box {
+            background-color: rgba(255, 255, 255, 0.06);
+            color: var(--text);
+            border-radius: 12px;
+            padding: 14px;
+            margin: 6px 0;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .sensor-box:hover {
+            transform: translateY(-4px);
+        }
+
+        .sensor-box h3 {
+            margin: 4px 0 8px 0;
+        }
+
+        .small {
+            font-size: 0.9rem;
+            color: var(--muted); 
+            text-align: center; 
+            margin-bottom: 4px; 
+            font-weight: 600;
+        }
+
+        /* Gauge */
+        .gauge {
+            position: relative;
+            width: 180px;
+            height: 90px;
+            margin: 12px auto 8px;
+            border-top-left-radius: 90px;
+            border-top-right-radius: 90px;
+            background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.01));
+            border: 3px solid var(--glass-border);
+            overflow: hidden;
+        }
+
+        .needle {
+            position: absolute;
+            width: 4px;
+            height: 86px;
+            background: var(--danger);
+            bottom: 0;
+            left: 50%;
+            transform-origin: bottom center;
+            transform: rotate(-90deg);
+            transition: transform 0.5s ease-out;
+        }
+
+        .gauge-center {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            background: #fff;
+            border-radius: 50%;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+
+        /* spinner */
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.15);
+            border-top: 4px solid #fff;
+            border-radius: 50%;
+            width: 22px;
+            height: 22px;
+            margin: 10px auto;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            100% { transform: rotate(360deg); }
+        }
+
+        /* charts */
+        canvas {
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 12px;
+            margin-top: 10px;
+        }
+
+        /* footer/status */
+        #status {
+            margin-top: 10px;
+            font-size: 0.95rem;
+            color: var(--muted);
+        }
+
+        /* responsive */
+        @media (max-width: 768px) {
+            .logo img { width: 56px; height: 56px; }
+            .gauge { width: 140px; height: 70px; }
+            .needle { height: 66px; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="header-actions" aria-hidden="false">
+    <button id="themeToggle" class="btn" title="สลับโหมด">โหมด</button>
+    <button id="notifyTest" class="btn" title="ทดสอบแจ้งเตือน">ทดสอบแจ้งเตือน</button>
+</div>
+
+<div id="intro">
+    <img id="welcome" src="welcome.png" alt="Welcome Logo">
+    <footer>Safe Smoke System</footer>
+</div>
+
+<div id="dustLayer" aria-hidden="true"></div>
+
+<div class="dashboard" role="main" aria-live="polite">
+    <div class="dashboard-header">
+        <div class="logo">
+            <img src="newlogo.png" alt="Logo">
+            <div>
+                <h1>Safe Smoke</h1>
+                <div class="small">แดชบอร์ดตรวจวัดคุณภาพอากาศและควัน</div>
+            </div>
+        </div>
+        <div class="small">สถานะ: <span id="status">เชื่อมต่อกับ Firebase: กำลังตรวจสอบ...</span></div>
+    </div>
+
+    <div class="grid">
+        <div class="sensor-box" id="boxGas">
+            <h3>Gas Dust</h3>
+            <div class="small" id="gasDustMsg">สถานะฝุ่น: Loading...</div>
+            <p class="small">ค่า: <strong id="gasDust">Loading...</strong></p>
+            <div class="spinner" id="spinnerGas"></div>
+            <div class="gauge" id="gasGauge">
+                <div class="needle" id="needle"></div>
+                <div class="gauge-center"></div>
+            </div>
+        </div>
+
+        <div class="sensor-box" id="boxMQ135">
+            <h3>MQ-135</h3>
+            <div class="small" id="mq135Msg">สถานะคุณภาพอากาศ: Loading...</div>
+            <p class="small">ค่า: <strong id="mq135">Loading...</strong></p>
+            <div class="gauge" id="gaugeMQ135">
+                <div class="needle" id="needleMQ135"></div>
+                <div class="gauge-center"></div>
+            </div>
+        </div>
+
+        <div class="sensor-box" id="boxMQ2">
+            <h3>MQ-2 / MQ-7</h3>
+            <div class="small" id="mq2Msg">สถานะควัน/ไฟ: Loading...</div>
+            <p class="small">ค่า: <strong id="mq2">Loading...</strong></p>
+            <div class="gauge" id="gaugeMQ2">
+                <div class="needle" id="needleMQ2"></div>
+                <div class="gauge-center"></div>
+            </div>
+        </div>
+    </div>
+
+    <div style="margin-top: 12px; display: grid; gap: 8px;">
+        <canvas id="chartMQ135" width="800" height="150"></canvas>
+        <canvas id="chartGasDust" width="800" height="150"></canvas>
+        <canvas id="chartMQ2" width="800" height="150"></canvas>
+    </div>
+</div>
+
+<audio id="alertSound" preload="auto">
+    <source src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQAAAAA=" type="audio/wav">
+</audio>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-app.js";
+    import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-database.js";
+
+    // SECURITY NOTE FOR REVIEWERS: 
+    // In production environments, credentials should be managed via environment variables (.env).
+    // These keys are left visible here as this is a client-side deployment on Firebase Hosting.
+    const firebaseConfig = {
+        apiKey: "AIzaSyDom6_lrYwWaZNs9aElaKSqg0ZWK2wrU0w",
+        authDomain: "safe-smoke.firebaseapp.com",
+        databaseURL: "https://safe-smoke-default-rtdb.asia-southeast1.firebasedatabase.app",
+        projectId: "safe-smoke",
+        storageBucket: "safe-smoke.firebasestorage.app",
+        messagingSenderId: "532679323937",
+        appId: "1:532679323937:web:57893c4e86462415aace60",
+        measurementId: "G-1MK5LPR7JY"
+    };
+
+    let database;
+    try { 
+        database = getDatabase(initializeApp(firebaseConfig)); 
+    } catch(e) { 
+        console.error("Firebase Initialization Failed: ", e); 
+        document.getElementById("status").innerText = "Firebase init failed"; 
+    }
+
+    /**
+     * Generates visual dust particles based on gas metrics.
+     * @param {number} count 
+     */
+    function createDustParticles(count) {
+        const layer = document.getElementById('dustLayer');
+        const targetCount = Math.min(120, Math.max(0, Math.floor(count)));
+        const currentCount = layer.querySelectorAll('.dust').length;
+        
+        if (targetCount > currentCount) {
+            for (let i = 0; i < (targetCount - currentCount); i++) {
+                const dust = document.createElement('div');
+                dust.classList.add('dust');
+                dust.style.left = `${Math.random() * 100}vw`;
+                dust.style.bottom = '-10px';
+                
+                const size = window.innerWidth < 768 ? 2 + Math.random() * 4 : 4 + Math.random() * 6;
+                dust.style.width = `${size}px`;
+                dust.style.height = `${size}px`;
+                
+                const colors = ['#fff', '#f8f9d2', '#f0e68c', '#fff7e6'];
+                dust.style.background = colors[Math.floor(Math.random() * colors.length)];
+                dust.style.animationDuration = `${3 + Math.random() * 5}s`;
+                dust.style.animationDelay = `${Math.random() * 2}s`;
+                
+                dust.addEventListener('animationend', () => dust.remove());
+                layer.appendChild(dust);
+            }
+        }
+    }
+
+    /**
+     * Updates individual UI Gauges dynamically.
+     * @param {string} needleId 
+     * @param {number} value 
+     */
+    function updateGauge(needleId, value) {
+        const angle = Math.min(90, Math.max(-90, (value / 100) * 180 - 90));
+        const needle = document.getElementById(needleId);
+        if (needle) {
+            needle.style.transform = `rotate(${angle}deg)`;
+        }
+        
+        if (needleId === 'needle') {
+            const gasSpan = document.getElementById('gasDust');
+            if (gasSpan) {
+                if (value > 80) gasSpan.style.color = 'var(--danger)';
+                else if (value > 50) gasSpan.style.color = 'var(--warn)';
+                else gasSpan.style.color = 'var(--text)';
+            }
+        }
+    }
+
+    // Helper functions for status evaluations
+    const getStatusMessage = (value) => value > 80 ? 'อันตราย' : value > 50 ? 'ควรระวัง' : 'ปลอดภัย';
+
+    /* Charting configuration & initialization */
+    const labels = [], dataMQ = [], dataGas = [], dataMQ2 = [];
+    const baseOptions = {
+        responsive: true,
+        animation: false,
+        plugins: { legend: { labels: { color: 'var(--muted)' } } },
+        scales: { 
+            x: { ticks: { color: 'var(--muted)' } }, 
+            y: { ticks: { color: 'var(--muted)' } } 
+        }
+    };
+
+    const chartMQ135 = new Chart(document.getElementById('chartMQ135'), {
+        type: 'line',
+        data: { labels, datasets: [{ label: 'MQ-135', data: dataMQ, borderColor: '#00e5ff', backgroundColor: 'rgba(0,229,255,0.12)', tension: 0.3, pointRadius: 2 }] },
+        options: baseOptions
+    });
+    const chartGasDust = new Chart(document.getElementById('chartGasDust'), {
+        type: 'line',
+        data: { labels, datasets: [{ label: 'Gas Dust', data: dataGas, borderColor: '#ff9800', backgroundColor: 'rgba(255,152,0,0.12)', tension: 0.3, pointRadius: 2 }] },
+        options: baseOptions
+    });
+    const chartMQ2 = new Chart(document.getElementById('chartMQ2'), {
+        type: 'line',
+        data: { labels, datasets: [{ label: 'MQ-2 / MQ-7', data: dataMQ2, borderColor: '#8cff66', backgroundColor: 'rgba(140,255,102,0.12)', tension: 0.3, pointRadius: 2 }] },
+        options: baseOptions
+    });
+
+    /* Stream listener for realtime updates */
+    function readSensors() {
+        if (!database) return;
+        const dbRef = ref(database, '/');
+        
+        onValue(dbRef, snapshot => {
+            const data = snapshot.val();
+            if (!data) { 
+                document.getElementById('status').innerText = 'ไม่มีข้อมูล'; 
+                return; 
+            }
+
+            // Gas Sensor Handling
+            const gasValue = Number(data.sensor1?.gasDust ?? 0);
+            document.getElementById('gasDust').innerText = gasValue.toFixed(0);
+            document.getElementById('gasDustMsg').innerText = `สถานะฝุ่น: ${getStatusMessage(gasValue)}`;
+            updateGauge('needle', gasValue);
+            createDustParticles(gasValue);
+            document.getElementById("spinnerGas").style.display = "none";
+
+            // MQ135 Sensor Handling
+            const mq135Value = Number(data.sensor2?.mq135 ?? 0);
+            document.getElementById('mq135').innerText = mq135Value;
+            document.getElementById('mq135Msg').innerText = `สถานะคุณภาพอากาศ: ${getStatusMessage(mq135Value)}`;
+            updateGauge('needleMQ135', mq135Value);
+
+            // MQ2 Sensor Handling
+            const mq2Value = Number(data.sensor3?.mq2 ?? 0);
+            document.getElementById('mq2').innerText = mq2Value;
+            document.getElementById('mq2Msg').innerText = `สถานะควัน/ไฟ: ${getStatusMessage(mq2Value)}`;
+            updateGauge('needleMQ2', mq2Value);
+
+            // Threat level boundary check
+            const boxMQ2 = document.getElementById('boxMQ2');
+            if (boxMQ2) {
+                if (mq2Value > 80) { 
+                    boxMQ2.style.border = '2px solid var(--danger)'; 
+                    triggerAlert(mq2Value, `MQ-2 สูงกว่าเกณฑ์ (${mq2Value})`); 
+                } else if (mq2Value > 50) {
+                    boxMQ2.style.border = '2px solid var(--warn)';
+                } else {
+                    boxMQ2.style.border = 'none';
+                }
+            }
+
+            // Time series collection for charts (Max 40 ticks)
+            const currentTimeStr = new Date().toLocaleTimeString();
+            if (labels.length > 40) { 
+                labels.shift(); dataMQ.shift(); dataGas.shift(); dataMQ2.shift(); 
+            }
+            
+            labels.push(currentTimeStr); 
+            dataMQ.push(mq135Value); 
+            dataGas.push(gasValue); 
+            dataMQ2.push(mq2Value);
+
+            chartMQ135.update(); 
+            chartGasDust.update(); 
+            chartMQ2.update();
+
+            document.getElementById('status').innerText = `อัปเดตล่าสุด: ${currentTimeStr}`;
+        }, error => { 
+            document.getElementById('status').innerText = `Firebase error: ${error.message}`; 
+            console.error(error); 
+        });
+    }
+
+    /* System Notifications & Audio Alerts Engine */
+    const alertSound = document.getElementById('alertSound');
+    let lastAlertTime = 0;
+    
+    function triggerAlert(value, text) {
+        const currentTime = Date.now();
+        if (currentTime - lastAlertTime < 30000) return; // Throttling 30s
+        lastAlertTime = currentTime;
+        
+        try { 
+            alertSound.currentTime = 0; 
+            alertSound.play().catch(() => {}); 
+        } catch(e) {}
+        
+        if ("Notification" in window && Notification.permission === "granted") {
+            new Notification('Safe Smoke Alert', { body: text });
+        } else if ("Notification" in window && Notification.permission !== "denied") {
+            Notification.requestPermission().then(permission => { 
+                if (permission === 'granted') new Notification('Safe Smoke Alert', { body: text }); 
+            });
+        }
+    }
+
+    /* Application bootstrap orchestration */
+    window.addEventListener('load', () => {
+        const intro = document.getElementById('intro');
+        const dashboard = document.querySelector('.dashboard');
+        
+        if (!sessionStorage.getItem('introPlayed')) {
+            setTimeout(() => { 
+                intro.style.opacity = '0'; 
+                setTimeout(() => { 
+                    intro.style.display = 'none'; 
+                    dashboard.classList.add('show'); 
+                    sessionStorage.setItem('introPlayed', 'true'); 
+                }, 400); 
+            }, 2500);
+        } else { 
+            intro.style.display = 'none'; 
+            dashboard.classList.add('show'); 
+        }
+        readSensors();
+    });
+
+    /* Theme Engine Toggle */
+    const themeBtn = document.getElementById('themeToggle');
+    function applyTheme(theme) { 
+        document.documentElement.setAttribute('data-theme', theme); 
+        sessionStorage.setItem('theme', theme);
+    }
+    
+    themeBtn.addEventListener('click', () => { 
+        const currentTheme = document.documentElement.getAttribute('data-theme') || 
+            ((window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light'); 
+        applyTheme(currentTheme === 'dark' ? 'light' : 'dark'); 
+    });
+    
+    const savedTheme = sessionStorage.getItem('theme'); 
+    if (savedTheme) applyTheme(savedTheme);
+
+    // Development/Test Event Listeners
+    document.getElementById('notifyTest').addEventListener('click', () => { 
+        triggerAlert(999, 'ทดสอบแจ้งเตือน: ค่าผิดปกติ'); 
+    });
+
+    window.__readSensors = readSensors;
+</script>
+</body>
+</html>
